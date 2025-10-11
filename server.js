@@ -1,48 +1,51 @@
+// server.js (ES Module example)
 import express from "express";
 import cors from "cors";
 import mongoose from "mongoose";
 import dotenv from "dotenv";
 
 dotenv.config();
+
 const app = express();
-app.use(cors());
 app.use(express.json());
 
-// ✅ Connect MongoDB Atlas
-mongoose.connect(process.env.MONGO_URI, {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-})
-.then(() => console.log("✅ MongoDB Connected"))
-.catch((err) => console.error("❌ DB Error:", err));
+// SECURITY: set CORS origin to your frontend URL in production
+const allowedOrigins = [
+  process.env.FRONTEND_URL || "http://localhost:5173"
+];
+app.use(cors({
+  origin: (origin, callback) => {
+    // allow requests with no origin (mobile apps, Postman)
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) return callback(null, true);
+    callback(new Error("CORS policy: origin not allowed"));
+  },
+}));
 
-// ✅ Example Schema (User / Contact)
+// connect to MongoDB
+mongoose
+  .connect(process.env.MONGO_URI, { useNewUrlParser: true, useUnifiedTopology: true })
+  .then(() => console.log("✅ MongoDB connected"))
+  .catch((err) => console.error("❌ MongoDB connect error:", err));
+
+// Example model & routes
 const userSchema = new mongoose.Schema({
   name: String,
-  email: String,
-  message: String,
+  email: { type: String, unique: true },
+  role: { type: String, default: "buyer" }
 });
 const User = mongoose.model("User", userSchema);
 
-// ✅ Routes
-app.post("/api/contact", async (req, res) => {
+app.get("/api/health", (req, res) => res.json({ ok: true }));
+app.post("/api/register", async (req, res) => {
   try {
-    const newUser = new User(req.body);
-    await newUser.save();
-    res.json({ status: "success", data: newUser });
+    const u = new User(req.body);
+    await u.save();
+    res.json({ status: "success", data: u });
   } catch (err) {
     res.status(500).json({ status: "error", message: err.message });
   }
 });
 
-app.get("/api/contact", async (req, res) => {
-  try {
-    const users = await User.find();
-    res.json(users);
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`✅ Server running at http://localhost:${PORT}`));
+app.listen(PORT, () => console.log(`✅ Backend listening on port ${PORT}`));
